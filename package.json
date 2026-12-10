@@ -1,0 +1,28 @@
+{
+  "name": "@ludiars/aenigma",
+  "version": "0.1.0",
+  "description": "Review score and understanding quiz for pull requests, as a GitHub Action and as a library Revisor imports.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LUDIARS/Aenigma.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    "./core": "./src/core/index.mjs",
+    "./core/*": "./src/core/*.mjs"
+  },
+  "files": [
+    "src/core"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "check": "node scripts/check-syntax.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0"
+  }
+}
