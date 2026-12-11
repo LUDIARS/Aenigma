@@ -1,3 +1,133 @@
 # Aenigma
 
-Revisor のレビュースコアと理解度クイズを GitHub Actions で動かす。
+*aenigma* — ラテン語で「謎かけ」。
+
+Revisor の **レビュースコア** と **理解度クイズ** を、GitHub Actions だけで回す。
+学生開発のように Revisor を立てない現場向け。判定ロジック (`src/core/`) は
+Revisor と共有する正本で、Revisor はこれを取り込む。
+
+| mode | 契機 | すること |
+|---|---|---|
+| `score` | `pull_request` | マージリスク 0〜100 と動作確認要否を内訳つきで sticky コメント |
+| `merge-quiz` | `pull_request` (`closed`) | 高スコアでマージされた PR に、変更の設計と実装を問う 10 問クイズ |
+| `daily-quiz` | `schedule` | 設計資料 (`README.md` / `spec/`) から 1 日 1 件のクイズ issue |
+| `grade` | `issue_comment` | `/answer ABCDABCDAB` を採点して結果を返信 |
+
+## 使い方
+
+1. repository secret を 2 つ登録する。
+   - `ANTHROPIC_API_KEY` — Claude API キー (AI レビューとクイズ生成)
+   - `AENIGMA_QUIZ_SECRET` — 16 文字以上のランダムな文字列 (正解の暗号化鍵)
+2. [`examples/workflows/aenigma.yml`](examples/workflows/aenigma.yml) を
+   `.github/workflows/` にコピーし、`test` step を自分のテストに置き換える。
+
+```yaml
+- uses: LUDIARS/Aenigma@v1
+  with:
+    mode: score
+    test-outcome: ${{ steps.test.outcome }}
+    review: true
+    anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+ワークフローには `pull-requests: write` と `issues: write` の権限が要る。
+ランナーには Node.js 20 以上が要る (GitHub ホストのランナーには入っている)。
+
+### スコアの読み方
+
+スコアは決定的で、内訳の要因の合計 (0〜100 で打ち切り)。帯は
+低 ≤20 / 中 ≤45 / 高 ≤75 / 重大。主な要因:
+
+| 要因 | 点 |
+|---|---|
+| 秘密情報の候補 / AI レビューの blocker | 100 |
+| テストの失敗 (`test-outcome: failure`) | 40 |
+| 人による動作確認が必要 | 20 |
+| 変更種別 (infra 14 / config 8 / code 6 / test 2 / docs 0) | 最大 14 |
+| 差分規模 (150 行ごと +3、5 ファイルごと +2) | 最大 18 |
+| AI レビューの advisory | 2/件 (最大 6) |
+
+動作確認要否は migration 35 / entrypoint 30 / UI 25 / infra 20 などの加点で、25 以上なら
+「必要」。`runtime-test-outcome: success` (製品を実際に動かすテストの通過) で最大 40 下がる。
+表の全体は [`spec/feature/review-score.md`](spec/feature/review-score.md)。
+
+### クイズの答え方
+
+クイズのコメント (または issue) に返信する。
+
+```
+/answer ABCDABCDAB
+```
+
+`/answer 1A 2C 3B ...` の形でもよい。最初の回答が成績になり、2 回目以降は再挑戦として
+記録される。正解はクイズ本文に暗号化して埋め込まれていて、`AENIGMA_QUIZ_SECRET` を
+知らなければ開けない。
+
+## PR を出す前の事前チェック
+
+同じ採点を手元で先に走らせられる。秘密情報の混入やテスト失敗を PR に出る前に直すため。
+
+```sh
+npx --yes github:LUDIARS/Aenigma#v1 precheck --base origin/main --test-outcome success
+```
+
+| option | 説明 |
+|---|---|
+| `--base <ref>` | 比較先 (既定 `origin/HEAD`) |
+| `--test-outcome` / `--runtime-test-outcome` | テストの結果 `success` / `failure` / `skipped` |
+| `--review <file>` | AI レビューの所見 JSON (Action の review と同じ形) |
+| `--fail-above <n>` | スコアが n を超えたら終了コード 1 |
+| `--json` | JSON で出力 |
+
+コミット済み・未コミット・未追跡のファイルをすべて「これから出す PR」として数える。
+
+### Claude Code のスキル
+
+[`skills/aenigma-precheck/`](skills/aenigma-precheck/SKILL.md) を自分のリポの
+`.claude/skills/aenigma-precheck/` にコピーすると、「PR 出して」「push して」と頼んだときに
+Claude Code がテストを走らせ、AI レビューを自分で行い、`precheck` でスコアを出して、
+直すべき点を説明してから PR に進む。
+
+## 入力
+
+| input | 既定 | 説明 |
+|---|---|---|
+| `mode` | (必須) | `score` / `merge-quiz` / `daily-quiz` / `grade` |
+| `github-token` | `github.token` | コメント・issue の読み書き |
+| `anthropic-api-key` | | quiz 系と `review: true` で必須 |
+| `model` | `claude-opus-5-5` | クイズ生成と AI レビューのモデル |
+| `review` | `false` | AI レビューの所見をスコアに入れる |
+| `review-effort` / `quiz-effort` | `high` / `medium` | Claude の effort |
+| `test-outcome` / `runtime-test-outcome` | | テスト step の outcome |
+| `fail-above` | | スコアがこれを超えたら step を失敗させる |
+| `quiz-min-score` | `100` | merge-quiz を出す最低スコア (0 で全マージ) |
+| `quiz-secret` | | 正解の暗号化鍵 (16 文字以上) |
+| `reveal-answers` | `true` | 採点結果に正解と解説を載せる |
+| `audience` | `サービス` | 出題プロンプト内の対象名 |
+| `date` | JST の今日 | daily-quiz の出題日 |
+
+出力: `score` / `band` / `runtime-required` / `quiz-posted` / `quiz-id` / `correct` / `retake`。
+
+## Revisor からの取り込み
+
+core は依存ゼロの ESM で、`@ludiars/aenigma/core` として公開する。
+
+```js
+import { assessMergeRisk, classifyChange, validateQuestions } from "@ludiars/aenigma/core";
+```
+
+Revisor 固有の判断は引数で渡す (`assessMergeRisk({ ..., hasAnalyzableChangedAnchors })`)。
+外部保証による動作確認の解除は、要因を差し替えて `scoreFactors` で再集計する。
+対応表は [`spec/architecture.md`](spec/architecture.md)。
+
+## 開発
+
+```sh
+npm ci
+npm run check   # 全モジュールの読み込み確認
+npm test
+```
+
+## ライセンス
+
+MIT

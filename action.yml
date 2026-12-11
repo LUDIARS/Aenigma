@@ -1,0 +1,103 @@
+name: Aenigma
+description: レビュースコア (マージリスクと動作確認要否) と、設計・実装の理解度クイズを GitHub 上で回す
+author: LUDIARS
+branding:
+  icon: help-circle
+  color: purple
+
+inputs:
+  mode:
+    description: "score | merge-quiz | daily-quiz | grade"
+    required: true
+  github-token:
+    description: コメント・issue の読み書きに使うトークン
+    default: ${{ github.token }}
+  anthropic-api-key:
+    description: Claude API キー。merge-quiz / daily-quiz と、score で review を true にしたときに必要
+    default: ""
+  model:
+    description: クイズ生成と AI レビューに使う Claude のモデル
+    default: claude-opus-5-5
+  review:
+    description: "score: true で AI レビューの所見をスコアに入れる (blocker は +100、advisory は 1 件 +2)"
+    default: "false"
+  review-effort:
+    description: "AI レビューの effort (low | medium | high | xhigh | max)"
+    default: high
+  quiz-effort:
+    description: "クイズ生成の effort (low | medium | high | xhigh | max)"
+    default: medium
+  test-outcome:
+    description: "score: テスト step の outcome (steps.<id>.outcome)。failure は +40"
+    default: ""
+  runtime-test-outcome:
+    description: "score: 製品を実際に動かすテスト step の outcome。success なら動作確認要否を最大 40 下げる"
+    default: ""
+  fail-above:
+    description: "score: スコアがこの値を超えたら step を失敗させる (空なら失敗させない)"
+    default: ""
+  quiz-min-score:
+    description: "merge-quiz: マージ時のスコアがこの値以上ならクイズを出す (Revisor と同じ既定 100。0 で全マージ)"
+    default: "100"
+  quiz-secret:
+    description: 正解を暗号化する鍵 (16 文字以上、repository secret)。merge-quiz / daily-quiz / grade で必要
+    default: ""
+  reveal-answers:
+    description: "grade: 採点結果に正解と解説を載せる"
+    default: "true"
+  audience:
+    description: クイズの出題者プロンプトに入れる対象名 (例 "ゲーム制作演習のプロジェクト")
+    default: サービス
+  date:
+    description: "daily-quiz: 出題日 YYYY-MM-DD (空なら JST の今日)"
+    default: ""
+
+outputs:
+  score:
+    description: "score: マージリスク 0-100"
+    value: ${{ steps.run.outputs.score }}
+  band:
+    description: "score: low | moderate | high | critical"
+    value: ${{ steps.run.outputs.band }}
+  runtime-required:
+    description: "score: 人による動作確認が必要か (true/false)"
+    value: ${{ steps.run.outputs.runtime-required }}
+  quiz-posted:
+    description: "merge-quiz / daily-quiz: このランでクイズを出したか"
+    value: ${{ steps.run.outputs.quiz-posted }}
+  quiz-id:
+    description: "merge-quiz / daily-quiz: 出したクイズの id"
+    value: ${{ steps.run.outputs.quiz-id }}
+  correct:
+    description: "grade: 正解数"
+    value: ${{ steps.run.outputs.correct }}
+  retake:
+    description: "grade: 再挑戦だったか"
+    value: ${{ steps.run.outputs.retake }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install Aenigma dependencies
+      shell: bash
+      run: npm ci --omit=dev --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH"
+    - name: Run Aenigma
+      id: run
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/src/action/main.mjs"
+      env:
+        AENIGMA_MODE: ${{ inputs.mode }}
+        AENIGMA_GITHUB_TOKEN: ${{ inputs.github-token }}
+        AENIGMA_ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        AENIGMA_MODEL: ${{ inputs.model }}
+        AENIGMA_REVIEW: ${{ inputs.review }}
+        AENIGMA_REVIEW_EFFORT: ${{ inputs.review-effort }}
+        AENIGMA_QUIZ_EFFORT: ${{ inputs.quiz-effort }}
+        AENIGMA_TEST_OUTCOME: ${{ inputs.test-outcome }}
+        AENIGMA_RUNTIME_TEST_OUTCOME: ${{ inputs.runtime-test-outcome }}
+        AENIGMA_FAIL_ABOVE: ${{ inputs.fail-above }}
+        AENIGMA_QUIZ_MIN_SCORE: ${{ inputs.quiz-min-score }}
+        AENIGMA_QUIZ_SECRET: ${{ inputs.quiz-secret }}
+        AENIGMA_REVEAL_ANSWERS: ${{ inputs.reveal-answers }}
+        AENIGMA_AUDIENCE: ${{ inputs.audience }}
+        AENIGMA_DATE: ${{ inputs.date }}

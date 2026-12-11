@@ -1,0 +1,88 @@
+# Node.js / Web のプロジェクト向け。テスト結果と AI レビューをスコアに入れ、
+# マージ後とデイリーのクイズ、/answer の採点まで回す。
+# .github/workflows/aenigma.yml に置く。
+#
+# repository secret:
+#   ANTHROPIC_API_KEY   … AI レビューとクイズ生成
+#   AENIGMA_QUIZ_SECRET … 正解の暗号化鍵 (16 文字以上のランダムな文字列)
+
+name: Aenigma
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: "17 23 * * 0-4" # 平日 08:17 JST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  score:
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: aenigma-score-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # 単体テスト。落ちてもスコア計算まで進め、失敗を +40 として数える。
+      - id: test
+        continue-on-error: true
+        run: npm test
+      # 製品を実際に動かすテスト (E2E など) があればここに。通ると動作確認要否が下がる。
+      - id: e2e
+        continue-on-error: true
+        run: npm run e2e --if-present
+      - uses: LUDIARS/Aenigma@v1
+        with:
+          mode: score
+          test-outcome: ${{ steps.test.outcome }}
+          runtime-test-outcome: ${{ steps.e2e.outcome }}
+          # fork からの PR には secret が渡らないので、そのときは AI レビューを切る
+          review: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  merge-quiz:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged
+    runs-on: ubuntu-latest
+    concurrency:
+      group: aenigma-quiz-${{ github.event.pull_request.number }}
+    steps:
+      - uses: LUDIARS/Aenigma@v1
+        with:
+          mode: merge-quiz
+          quiz-min-score: "45"
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          quiz-secret: ${{ secrets.AENIGMA_QUIZ_SECRET }}
+
+  grade:
+    if: github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '/answer')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: LUDIARS/Aenigma@v1
+        with:
+          mode: grade
+          quiz-secret: ${{ secrets.AENIGMA_QUIZ_SECRET }}
+
+  daily-quiz:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: aenigma-daily
+    steps:
+      - uses: LUDIARS/Aenigma@v1
+        with:
+          mode: daily-quiz
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          quiz-secret: ${{ secrets.AENIGMA_QUIZ_SECRET }}

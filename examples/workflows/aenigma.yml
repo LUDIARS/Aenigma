@@ -1,0 +1,83 @@
+# 学生プロジェクト用の Aenigma ワークフロー例。.github/workflows/aenigma.yml に置く。
+#
+# 必要な repository secret:
+#   ANTHROPIC_API_KEY  … AI レビューとクイズ生成に使う
+#   AENIGMA_QUIZ_SECRET … 正解の暗号化鍵 (16 文字以上のランダムな文字列)
+#
+# fork からの PR には secret が渡らないため、score は決定的な部分だけで動く
+# (review は fork 以外のときだけ true にしている)。
+
+name: Aenigma
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+  issue_comment:
+    types: [created]
+  schedule:
+    # 平日 08:17 JST (UTC 前日 23:17)
+    - cron: "17 23 * * 0-4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  score:
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: aenigma-score-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      # プロジェクトのテストに置き換える。失敗しても score までは進め、結果をスコアに入れる。
+      - id: test
+        continue-on-error: true
+        run: echo "ここでテストを実行する (例: npm ci && npm test)"
+      - uses: LUDIARS/Aenigma@v1
+        with:
+          mode: score
+          test-outcome: ${{ steps.test.outcome }}
+          review: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # fail-above: "75"   # 高リスクの PR を赤くしたいときに使う
+
+  merge-quiz:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged
+    runs-on: ubuntu-latest
+    concurrency:
+      group: aenigma-quiz-${{ github.event.pull_request.number }}
+    steps:
+      - uses: LUDIARS/Aenigma@v1
+        with:
+          mode: merge-quiz
+          # Revisor と同じ 100 だと「止めるべきだった変更」だけが対象。学習用には下げてよい。
+          quiz-min-score: "45"
+          audience: ゲーム制作演習のプロジェクト
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          quiz-secret: ${{ secrets.AENIGMA_QUIZ_SECRET }}
+
+  grade:
+    if: github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '/answer')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: LUDIARS/Aenigma@v1
+        with:
+          mode: grade
+          quiz-secret: ${{ secrets.AENIGMA_QUIZ_SECRET }}
+
+  daily-quiz:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: aenigma-daily
+    steps:
+      - uses: LUDIARS/Aenigma@v1
+        with:
+          mode: daily-quiz
+          audience: ゲーム制作演習のプロジェクト
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          quiz-secret: ${{ secrets.AENIGMA_QUIZ_SECRET }}

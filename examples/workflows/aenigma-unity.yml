@@ -1,0 +1,117 @@
+# Unity のゲーム制作演習向け。Unity Test Runner (game-ci) の結果をスコアに入れる。
+# .github/workflows/aenigma.yml に置く。
+#
+# repository secret:
+#   ANTHROPIC_API_KEY   … AI レビューとクイズ生成
+#   AENIGMA_QUIZ_SECRET … 正解の暗号化鍵 (16 文字以上のランダムな文字列)
+#   UNITY_LICENSE / UNITY_EMAIL / UNITY_PASSWORD … game-ci の Unity ライセンス
+#     (手順: https://game.ci/docs/github/activation)
+#
+# Unity のテストが無い・ライセンスが用意できない場合は test ジョブを消し、
+# score の test-outcome 行も消せば、差分だけで採点する。
+
+name: Aenigma
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: "17 23 * * 0-4" # 平日 08:17 JST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  checks: write
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    outputs:
+      editmode: ${{ steps.editmode.outcome }}
+      playmode: ${{ steps.playmode.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-
+      # EditMode テスト = 単体テスト扱い
+      - id: editmode
+        continue-on-error: true
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          testMode: editmode
+      # PlayMode テスト = ゲームを実際に動かすテスト扱い (通ると動作確認要否が下がる)
+      - id: playmode
+        continue-on-error: true
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          testMode: playmode
+
+  score:
+    needs: test
+    if: always() && github.event_name == 'pull_request' && github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: aenigma-score-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: LUDIARS/Aenigma@v1
+        with:
+          mode: score
+          test-outcome: ${{ needs.test.outputs.editmode }}
+          runtime-test-outcome: ${{ needs.test.outputs.playmode }}
+          review: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  merge-quiz:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged
+    runs-on: ubuntu-latest
+    concurrency:
+      group: aenigma-quiz-${{ github.event.pull_request.number }}
+    steps:
+      - uses: LUDIARS/Aenigma@v1
+        with:
+          mode: merge-quiz
+          quiz-min-score: "45"
+          audience: Unity のゲーム制作演習のプロジェクト
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          quiz-secret: ${{ secrets.AENIGMA_QUIZ_SECRET }}
+
+  grade:
+    if: github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '/answer')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: LUDIARS/Aenigma@v1
+        with:
+          mode: grade
+          quiz-secret: ${{ secrets.AENIGMA_QUIZ_SECRET }}
+
+  daily-quiz:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: aenigma-daily
+    steps:
+      - uses: LUDIARS/Aenigma@v1
+        with:
+          mode: daily-quiz
+          audience: Unity のゲーム制作演習のプロジェクト
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          quiz-secret: ${{ secrets.AENIGMA_QUIZ_SECRET }}
