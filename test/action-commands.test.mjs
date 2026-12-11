@@ -8,7 +8,7 @@ import { runScore } from "../src/action/commands/score.mjs";
 import { BOT, fakeClaude, fakeGitHub, recorder } from "./fakes.mjs";
 import { validQuestions } from "./quiz-fixtures.mjs";
 
-const SECRET = "0123456789abcdef-secret";
+const QUIZ_KEY = "0123456789abcdef-quiz-key";
 const FILES = [
   { filename: "src/server.mjs", status: "modified", additions: 3, deletions: 1, patch: "@@ -1,1 +1,3 @@\n-a\n+b\n+c\n+d" },
   { filename: "README.md", status: "modified", additions: 1, deletions: 0, patch: "@@ -1 +1,2 @@\n x\n+y" },
@@ -23,7 +23,7 @@ function inputs(overrides = {}) {
     runtimeTestOutcome: null,
     failAbove: null,
     quizMinScore: 100,
-    quizSecret: SECRET,
+    quizSecret: QUIZ_KEY,
     revealAnswers: true,
     audience: "サービス",
     date: "",

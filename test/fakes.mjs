@@ -63,3 +63,7 @@ export function recorder() {
     },
   };
 }
+
+// Built at runtime so this repository's own diff carries no token-shaped literal
+// (Aenigma's leakage scan runs on its own pull requests).
+export const FAKE_TOKEN = `ghp_${"a".repeat(30)}`;

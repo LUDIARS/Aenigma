@@ -63,6 +63,31 @@ Revisor と共有する正本で、Revisor はこれを取り込む。
 記録される。正解はクイズ本文に暗号化して埋め込まれていて、`AENIGMA_QUIZ_SECRET` を
 知らなければ開けない。
 
+## PR を出す前の事前チェック
+
+同じ採点を手元で先に走らせられる。秘密情報の混入やテスト失敗を PR に出る前に直すため。
+
+```sh
+npx --yes github:LUDIARS/Aenigma#v1 precheck --base origin/main --test-outcome success
+```
+
+| option | 説明 |
+|---|---|
+| `--base <ref>` | 比較先 (既定 `origin/HEAD`) |
+| `--test-outcome` / `--runtime-test-outcome` | テストの結果 `success` / `failure` / `skipped` |
+| `--review <file>` | AI レビューの所見 JSON (Action の review と同じ形) |
+| `--fail-above <n>` | スコアが n を超えたら終了コード 1 |
+| `--json` | JSON で出力 |
+
+コミット済み・未コミット・未追跡のファイルをすべて「これから出す PR」として数える。
+
+### Claude Code のスキル
+
+[`skills/aenigma-precheck/`](skills/aenigma-precheck/SKILL.md) を自分のリポの
+`.claude/skills/aenigma-precheck/` にコピーすると、「PR 出して」「push して」と頼んだときに
+Claude Code がテストを走らせ、AI レビューを自分で行い、`precheck` でスコアを出して、
+直すべき点を説明してから PR に進む。
+
 ## 入力
 
 | input | 既定 | 説明 |

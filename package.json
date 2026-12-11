@@ -15,8 +15,12 @@
     "./core": "./src/core/index.mjs",
     "./core/*": "./src/core/*.mjs"
   },
+  "bin": {
+    "aenigma": "bin/aenigma.mjs"
+  },
   "files": [
-    "src/core"
+    "bin",
+    "src"
   ],
   "scripts": {
     "test": "node --test",

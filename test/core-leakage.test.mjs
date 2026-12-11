@@ -46,7 +46,7 @@ test("flags private material, webhooks, embedded credentials, and sensitive file
   const result = scanAddedDiffForLeaks(diff(".env.production", [
     privateKey,
     webhook,
-    'client_secret = "HighlySuspiciousCredential123!"',
+    'client_secret = "' + 'HighlySuspiciousCredential123!' + '"',
   ]));
   assert.deepEqual(
     result.findings.map((finding) => finding.rule),

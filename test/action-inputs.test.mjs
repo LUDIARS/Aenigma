@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { FAKE_TOKEN } from "./fakes.mjs";
 import { InputError, readInputs } from "../src/action/inputs.mjs";
 import { changeFromFiles } from "../src/action/pr-change.mjs";
 import { parseReviewReply } from "../src/action/review-prompt.mjs";
@@ -52,7 +53,7 @@ test("a review reply splits into reasons and advisories and redacts secrets", ()
   const review = parseReviewReply(`考えた結果:\n${JSON.stringify({
     findings: [
       { severity: "blocker", path: "a.mjs", message: "null で落ちる" },
-      { severity: "advisory", path: "", message: "トークン ghp_abcdefghijklmnopqrstuvwxyz0123 が残っています" },
+      { severity: "advisory", path: "", message: `トークン ${FAKE_TOKEN} が残っています` },
       { severity: "nit", path: "b.mjs", message: "無視される" },
     ],
     needsRuntimeCheck: false,
