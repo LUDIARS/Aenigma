@@ -16,7 +16,7 @@ description: PR を出す前・push する前に、いまのブランチの変�
 `.github/workflows/` に `uses: LUDIARS/Aenigma@v1` を含むワークフローがあり、
 `permissions` に `pull-requests: write` と `issues: write` があるかを見る。無ければ
 https://github.com/LUDIARS/Aenigma/tree/main/examples の雛形を勧める (勝手に追加しない)。
-secret (`ANTHROPIC_API_KEY` / `AENIGMA_QUIZ_SECRET`) は手元からは見えないので、
+secret (`ANTHROPIC_API_KEY` か `OPENAI_API_KEY` / `AENIGMA_QUIZ_SECRET`) は手元からは見えないので、
 登録済みかを利用者に確認するだけにする。
 
 ### 1. 比較先を決める

@@ -10,6 +10,7 @@ import { readEventContext } from "./event-context.mjs";
 import { createGitHubClient } from "./github-client.mjs";
 import { readInputs } from "./inputs.mjs";
 import { createLog } from "./log.mjs";
+import { createOpenAIClient } from "./openai-client.mjs";
 import { createOutputs } from "./outputs.mjs";
 
 const MIN_NODE_MAJOR = 20;
@@ -29,6 +30,7 @@ async function main() {
     const inputs = readInputs();
     log.mask(inputs.quizSecret);
     log.mask(inputs.anthropicApiKey);
+    log.mask(inputs.openaiApiKey);
     const context = readEventContext();
     const github = createGitHubClient({
       token: inputs.githubToken,
@@ -36,9 +38,14 @@ async function main() {
       owner: context.owner,
       repo: context.repo,
     });
-    const claude = inputs.anthropicApiKey
-      ? createClaudeClient({ apiKey: inputs.anthropicApiKey, model: inputs.model })
-      : null;
+    // The commands call `claude.complete(...)`; either provider's client fits that shape.
+    const claude =
+      inputs.provider === "anthropic"
+        ? createClaudeClient({ apiKey: inputs.anthropicApiKey, model: inputs.model })
+        : inputs.provider === "openai"
+          ? createOpenAIClient({ apiKey: inputs.openaiApiKey, model: inputs.openaiModel })
+          : null;
+    if (claude) log.info(`model: ${inputs.provider} ${claude.model}`);
     const result = await COMMANDS[inputs.mode]({
       inputs,
       context,

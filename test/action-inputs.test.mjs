@@ -21,6 +21,19 @@ test("quiz modes require a model key and a long enough secret", () => {
   assert.equal(grade.revealAnswers, true);
 });
 
+test("the registered key picks the provider; Anthropic wins when both are set", () => {
+  const quiz = { ...base, AENIGMA_MODE: "merge-quiz", AENIGMA_QUIZ_SECRET: "x".repeat(16) };
+  const openai = readInputs({ ...quiz, AENIGMA_OPENAI_API_KEY: "o" });
+  assert.equal(openai.provider, "openai");
+  assert.equal(openai.openaiModel, "gpt-6.2-sol");
+  assert.equal(readInputs({ ...quiz, AENIGMA_ANTHROPIC_API_KEY: "a" }).provider, "anthropic");
+  assert.equal(readInputs({ ...quiz, AENIGMA_ANTHROPIC_API_KEY: "a", AENIGMA_OPENAI_API_KEY: "o" }).provider, "anthropic");
+  assert.equal(readInputs({ ...quiz, AENIGMA_ANTHROPIC_API_KEY: "a", AENIGMA_OPENAI_API_KEY: "o", AENIGMA_PROVIDER: "openai" }).provider, "openai");
+  assert.throws(() => readInputs({ ...quiz, AENIGMA_ANTHROPIC_API_KEY: "a", AENIGMA_PROVIDER: "openai" }), /openai-api-key/);
+  assert.throws(() => readInputs({ ...quiz, AENIGMA_PROVIDER: "gemini" }), /provider/);
+  assert.equal(readInputs({ ...base, AENIGMA_MODE: "score" }).provider, null);
+});
+
 test("malformed values fail at the entry", () => {
   assert.throws(() => readInputs({ ...base, AENIGMA_MODE: "nope" }), InputError);
   assert.throws(() => readInputs({ ...base, AENIGMA_MODE: "score", AENIGMA_FAIL_ABOVE: "101" }), /0-100/);

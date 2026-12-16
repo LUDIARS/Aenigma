@@ -16,7 +16,8 @@ Revisor と共有する正本で、Revisor はこれを取り込む。
 ## 使い方
 
 1. repository secret を 2 つ登録する。
-   - `ANTHROPIC_API_KEY` — Claude API キー (AI レビューとクイズ生成)
+   - `ANTHROPIC_API_KEY` — Claude API キー (AI レビューとクイズ生成)。
+     代わりに `OPENAI_API_KEY` (OpenAI API キー) でもよい。登録されている方を使い、両方あれば Anthropic
    - `AENIGMA_QUIZ_SECRET` — 16 文字以上のランダムな文字列 (正解の暗号化鍵)
 2. [`examples/workflows/aenigma.yml`](examples/workflows/aenigma.yml) を
    `.github/workflows/` にコピーし、`test` step を自分のテストに置き換える。
@@ -28,6 +29,7 @@ Revisor と共有する正本で、Revisor はこれを取り込む。
     test-outcome: ${{ steps.test.outcome }}
     review: true
     anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+    openai-api-key: ${{ secrets.OPENAI_API_KEY }}
 ```
 
 ワークフローには `pull-requests: write` と `issues: write` の権限が要る。
@@ -94,8 +96,11 @@ Claude Code がテストを走らせ、AI レビューを自分で行い、`prec
 |---|---|---|
 | `mode` | (必須) | `score` / `merge-quiz` / `daily-quiz` / `grade` |
 | `github-token` | `github.token` | コメント・issue の読み書き |
-| `anthropic-api-key` | | quiz 系と `review: true` で必須 |
-| `model` | `claude-opus-5-5` | クイズ生成と AI レビューのモデル |
+| `anthropic-api-key` | | Claude API キー。quiz 系と `review: true` では、これか `openai-api-key` が必須 |
+| `openai-api-key` | | OpenAI API キー。`anthropic-api-key` の代わりに使える |
+| `provider` | `auto` | `auto` / `anthropic` / `openai`。`auto` は登録されているキーを使い、両方あれば Anthropic |
+| `model` | `claude-opus-5-5` | Claude を使うときのモデル |
+| `openai-model` | `gpt-6.2-sol` | OpenAI を使うときのモデル |
 | `review` | `false` | AI レビューの所見をスコアに入れる |
 | `review-effort` / `quiz-effort` | `high` / `medium` | Claude の effort |
 | `test-outcome` / `runtime-test-outcome` | | テスト step の outcome |

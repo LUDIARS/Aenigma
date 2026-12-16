@@ -65,4 +65,5 @@ PR 記録からのマージクイズ候補選び) は core に入れない。anc
 ## 外部依存
 
 - `@anthropic-ai/sdk` (Apache-2.0。推移依存は MIT / Apache-2.0 / Unlicense) — Claude API。action 層だけが使う。
+- OpenAI は SDK を入れず、`fetch` で Responses API を呼ぶ (`src/action/openai-client.mjs`)。`complete()` の形は Claude と同じで、どちらを使うかは `provider` と登録されているキーで決まる。
 - GitHub REST API — Node 標準の fetch で直接呼ぶ。

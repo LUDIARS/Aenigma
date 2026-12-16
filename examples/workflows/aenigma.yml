@@ -2,6 +2,7 @@
 #
 # 必要な repository secret:
 #   ANTHROPIC_API_KEY  … AI レビューとクイズ生成に使う
+#   OPENAI_API_KEY     … ANTHROPIC_API_KEY の代わりに使える (どちらか片方でよい)
 #   AENIGMA_QUIZ_SECRET … 正解の暗号化鍵 (16 文字以上のランダムな文字列)
 #
 # fork からの PR には secret が渡らないため、score は決定的な部分だけで動く
@@ -43,6 +44,7 @@ jobs:
           test-outcome: ${{ steps.test.outcome }}
           review: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
           # fail-above: "75"   # 高リスクの PR を赤くしたいときに使う
 
   merge-quiz:
@@ -58,6 +60,7 @@ jobs:
           quiz-min-score: "45"
           audience: ゲーム制作演習のプロジェクト
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
           quiz-secret: ${{ secrets.AENIGMA_QUIZ_SECRET }}
 
   grade:
@@ -80,4 +83,5 @@ jobs:
           mode: daily-quiz
           audience: ゲーム制作演習のプロジェクト
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
           quiz-secret: ${{ secrets.AENIGMA_QUIZ_SECRET }}

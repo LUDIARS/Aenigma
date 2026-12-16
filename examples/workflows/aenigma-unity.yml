@@ -3,6 +3,7 @@
 #
 # repository secret:
 #   ANTHROPIC_API_KEY   … AI レビューとクイズ生成
+#   OPENAI_API_KEY      … ANTHROPIC_API_KEY の代わりに使える (どちらか片方でよい)
 #   AENIGMA_QUIZ_SECRET … 正解の暗号化鍵 (16 文字以上のランダムな文字列)
 #   UNITY_LICENSE / UNITY_EMAIL / UNITY_PASSWORD … game-ci の Unity ライセンス
 #     (手順: https://game.ci/docs/github/activation)
@@ -79,6 +80,7 @@ jobs:
           runtime-test-outcome: ${{ needs.test.outputs.playmode }}
           review: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
 
   merge-quiz:
     if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged
@@ -92,6 +94,7 @@ jobs:
           quiz-min-score: "45"
           audience: Unity のゲーム制作演習のプロジェクト
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
           quiz-secret: ${{ secrets.AENIGMA_QUIZ_SECRET }}
 
   grade:
@@ -114,4 +117,5 @@ jobs:
           mode: daily-quiz
           audience: Unity のゲーム制作演習のプロジェクト
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
           quiz-secret: ${{ secrets.AENIGMA_QUIZ_SECRET }}
