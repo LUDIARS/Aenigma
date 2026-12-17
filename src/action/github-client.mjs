@@ -4,6 +4,8 @@ const PAGE_SIZE = 100;
 // GitHub's pull request files listing stops at 3000 files.
 const MAX_FILE_PAGES = 30;
 const MAX_COMMENT_PAGES = 20;
+// The month's posts across the repository, for `provider: least-used`.
+const MAX_REPOSITORY_PAGES = 10;
 
 export class GitHubError extends Error {
   constructor(message, status) {
@@ -52,6 +54,11 @@ export function createGitHubClient({ token, apiUrl, owner, repo, fetchImpl = fet
     getIssue: (number) => request("GET", `/issues/${number}`),
     listIssueComments: (number) => paginate(`/issues/${number}/comments`, MAX_COMMENT_PAGES),
     createIssueComment: (number, body) => request("POST", `/issues/${number}/comments`, { body: { body } }),
+    getIssueComment: (id) => request("GET", `/issues/comments/${id}`),
+    listRepositoryComments: (since) =>
+      paginate(`/issues/comments?since=${encodeURIComponent(since)}&sort=updated&direction=desc`, MAX_REPOSITORY_PAGES),
+    listRepositoryIssues: (since) =>
+      paginate(`/issues?state=all&since=${encodeURIComponent(since)}&sort=updated&direction=desc`, MAX_REPOSITORY_PAGES),
     updateIssueComment: (id, body) => request("PATCH", `/issues/comments/${id}`, { body: { body } }),
     listIssuesByLabel: (label) =>
       request("GET", `/issues?labels=${encodeURIComponent(label)}&state=all&per_page=${PAGE_SIZE}`),

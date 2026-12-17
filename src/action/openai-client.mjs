@@ -5,7 +5,7 @@
 // Plain fetch keeps the Action free of a second SDK. The reply is streamed (SSE)
 // so a long reasoning run stays clear of HTTP idle timeouts.
 
-import { ModelRefusalError } from "./claude-client.mjs";
+import { ModelRefusalError, ProviderError } from "./claude-client.mjs";
 import { DEFAULT_OPENAI_MODEL } from "./inputs.mjs";
 const ENDPOINT = "https://api.openai.com/v1/responses";
 const MAX_OUTPUT_TOKENS = 32_000;
@@ -45,27 +45,39 @@ function outputText(response) {
 }
 
 export function createOpenAIClient({ apiKey, model = DEFAULT_OPENAI_MODEL, fetch: fetchImpl = globalThis.fetch }) {
+  const usage = { inputTokens: 0, outputTokens: 0 };
+  const count = (response) => {
+    usage.inputTokens += response?.usage?.input_tokens ?? 0;
+    usage.outputTokens += response?.usage?.output_tokens ?? 0;
+  };
   return {
     model,
     provider: "openai",
+    /** Tokens this client has used in this run. */
+    usage,
     /** @returns {Promise<string>} the reply's text. */
     async complete({ system, prompt, effort }) {
-      const response = await fetchImpl(ENDPOINT, {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({
-          model,
-          input: prompt,
-          ...(system ? { instructions: system } : {}),
-          reasoning: { effort },
-          max_output_tokens: MAX_OUTPUT_TOKENS,
-          store: false,
-          stream: true,
-        }),
-      });
+      let response;
+      try {
+        response = await fetchImpl(ENDPOINT, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+          body: JSON.stringify({
+            model,
+            input: prompt,
+            ...(system ? { instructions: system } : {}),
+            reasoning: { effort },
+            max_output_tokens: MAX_OUTPUT_TOKENS,
+            store: false,
+            stream: true,
+          }),
+        });
+      } catch (error) {
+        throw new ProviderError(`OpenAI API call failed: ${error?.message ?? error}`, { cause: error });
+      }
       if (!response.ok) {
         const detail = await response.text().catch(() => "");
-        throw new Error(`OpenAI API returned ${response.status}: ${detail.slice(0, 500)}`);
+        throw new ProviderError(`OpenAI API returned ${response.status}: ${detail.slice(0, 500)}`, { status: response.status });
       }
 
       let streamed = "";
@@ -79,11 +91,13 @@ export function createOpenAIClient({ apiKey, model = DEFAULT_OPENAI_MODEL, fetch
             refusal += event.delta ?? "";
             break;
           case "response.completed": {
+            count(event.response);
             const text = outputText(event.response);
             if (refusal) throw new ModelRefusalError(`the model declined the request (${refusal}).`);
             return text || streamed;
           }
           case "response.incomplete": {
+            count(event.response);
             const reason = event.response?.incomplete_details?.reason ?? "unknown";
             if (reason === "max_output_tokens") {
               throw new Error(`the model reply hit max_output_tokens (${MAX_OUTPUT_TOKENS}) before finishing.`);
@@ -92,14 +106,14 @@ export function createOpenAIClient({ apiKey, model = DEFAULT_OPENAI_MODEL, fetch
             throw new Error(`the model reply ended incomplete (${reason}).`);
           }
           case "response.failed":
-            throw new Error(`OpenAI response failed: ${event.response?.error?.message ?? "unknown error"}`);
+            throw new ProviderError(`OpenAI response failed: ${event.response?.error?.message ?? "unknown error"}`);
           case "error":
-            throw new Error(`OpenAI stream error: ${event.message ?? event.error?.message ?? "unknown error"}`);
+            throw new ProviderError(`OpenAI stream error: ${event.message ?? event.error?.message ?? "unknown error"}`);
           default:
             break;
         }
       }
-      throw new Error("the OpenAI stream ended before the response completed.");
+      throw new ProviderError("the OpenAI stream ended before the response completed.");
     },
   };
 }

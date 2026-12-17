@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ModelRefusalError } from "../src/action/claude-client.mjs";
+import { ModelRefusalError, ProviderError } from "../src/action/claude-client.mjs";
 import { createOpenAIClient } from "../src/action/openai-client.mjs";
 
 function sse(events, { split = 7 } = {}) {
@@ -69,4 +69,18 @@ test("a refusal, a truncated reply, a failed response and an HTTP error are erro
 
   const cut = fakeFetch([{ type: "response.output_text.delta", delta: "x" }]);
   await assert.rejects(createOpenAIClient({ apiKey: "k", fetch: cut.fetch }).complete({ prompt: "p", effort: "low" }), /ended before/);
+});
+
+test("tokens are counted and an out-of-quota reply is a ProviderError", async () => {
+  const { fetch } = fakeFetch([
+    { type: "response.completed", response: { usage: { input_tokens: 40, output_tokens: 9 }, output: [message("x")] } },
+  ]);
+  const client = createOpenAIClient({ apiKey: "k", fetch });
+  await client.complete({ prompt: "p", effort: "low" });
+  assert.deepEqual(client.usage, { inputTokens: 40, outputTokens: 9 });
+  const quota = fakeFetch([], { status: 429, body: "insufficient_quota" });
+  await assert.rejects(
+    createOpenAIClient({ apiKey: "k", fetch: quota.fetch }).complete({ prompt: "p", effort: "low" }),
+    (error) => error instanceof ProviderError && error.status === 429,
+  );
 });

@@ -8,10 +8,13 @@ import { runMergeQuiz } from "./commands/merge-quiz.mjs";
 import { runScore } from "./commands/score.mjs";
 import { readEventContext } from "./event-context.mjs";
 import { createGitHubClient } from "./github-client.mjs";
-import { readInputs } from "./inputs.mjs";
+import { needsModel, readInputs } from "./inputs.mjs";
 import { createLog } from "./log.mjs";
+import { createModelPool } from "./model-pool.mjs";
 import { createOpenAIClient } from "./openai-client.mjs";
 import { createOutputs } from "./outputs.mjs";
+import { orderProviders } from "./provider-choice.mjs";
+import { readRepositoryUsage, recordUsage } from "./usage-ledger.mjs";
 
 const MIN_NODE_MAJOR = 20;
 
@@ -21,6 +24,33 @@ const COMMANDS = {
   "daily-quiz": runDailyQuiz,
   grade: runGrade,
 };
+
+function createClient(provider, inputs) {
+  return provider === "anthropic"
+    ? createClaudeClient({ apiKey: inputs.anthropicApiKey, model: inputs.model })
+    : createOpenAIClient({ apiKey: inputs.openaiApiKey, model: inputs.openaiModel });
+}
+
+async function modelPool({ inputs, context, github, log, now }) {
+  let usage = null;
+  if (inputs.providerStrategy === "least-used" && inputs.providers.length > 1) {
+    try {
+      usage = await readRepositoryUsage(github, now);
+    } catch (error) {
+      log.warning(`could not read this month's usage (${error instanceof Error ? error.message : error}); alternating instead.`);
+    }
+  }
+  const { order, reason } = orderProviders({
+    strategy: inputs.providerStrategy,
+    providers: inputs.providers,
+    runNumber: context.runNumber,
+    usage,
+  });
+  const pool = createModelPool({ clients: order.map((provider) => createClient(provider, inputs)), fallback: inputs.fallback, log });
+  const backup = order.length > 1 && inputs.fallback ? `, then ${order.slice(1).join(", ")} if it cannot answer` : "";
+  log.info(`model: ${pool.provider} ${pool.model} (${reason}${backup})`);
+  return pool;
+}
 
 async function main() {
   const log = createLog();
@@ -38,22 +68,18 @@ async function main() {
       owner: context.owner,
       repo: context.repo,
     });
-    // The commands call `claude.complete(...)`; either provider's client fits that shape.
-    const claude =
-      inputs.provider === "anthropic"
-        ? createClaudeClient({ apiKey: inputs.anthropicApiKey, model: inputs.model })
-        : inputs.provider === "openai"
-          ? createOpenAIClient({ apiKey: inputs.openaiApiKey, model: inputs.openaiModel })
-          : null;
-    if (claude) log.info(`model: ${inputs.provider} ${claude.model}`);
+    const now = new Date();
+    // The commands call `claude.complete(...)`; either provider's client, or the
+    // pool of both, fits that shape.
+    const claude = needsModel(inputs) ? await modelPool({ inputs, context, github, log, now }) : null;
     const result = await COMMANDS[inputs.mode]({
       inputs,
       context,
-      github,
+      github: claude ? recordUsage(github, claude, now) : github,
       claude,
       log,
       outputs: createOutputs(),
-      now: new Date(),
+      now,
     });
     if (result?.failed) {
       log.error(result.message);

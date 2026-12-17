@@ -2,7 +2,7 @@
 // a later run finds its own earlier comment (sticky score, the quiz to grade,
 // earlier attempts) without any storage outside the issue thread.
 
-export const MARKER_KINDS = Object.freeze(["score", "quiz", "result"]);
+export const MARKER_KINDS = Object.freeze(["score", "quiz", "result", "usage"]);
 const MARKERS = Object.fromEntries(MARKER_KINDS.map((kind) =>
   [kind, new RegExp(`<!-- aenigma:${kind} (\\{.*?\\}) -->`, "s")]));
 

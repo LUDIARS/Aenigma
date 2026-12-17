@@ -21,17 +21,26 @@ test("quiz modes require a model key and a long enough secret", () => {
   assert.equal(grade.revealAnswers, true);
 });
 
-test("the registered key picks the provider; Anthropic wins when both are set", () => {
+test("the registered keys are the providers; an explicit provider narrows them", () => {
   const quiz = { ...base, AENIGMA_MODE: "merge-quiz", AENIGMA_QUIZ_SECRET: "x".repeat(16) };
   const openai = readInputs({ ...quiz, AENIGMA_OPENAI_API_KEY: "o" });
-  assert.equal(openai.provider, "openai");
+  assert.deepEqual(openai.providers, ["openai"]);
+  assert.equal(openai.providerStrategy, "auto");
   assert.equal(openai.openaiModel, "gpt-6.2-sol");
-  assert.equal(readInputs({ ...quiz, AENIGMA_ANTHROPIC_API_KEY: "a" }).provider, "anthropic");
-  assert.equal(readInputs({ ...quiz, AENIGMA_ANTHROPIC_API_KEY: "a", AENIGMA_OPENAI_API_KEY: "o" }).provider, "anthropic");
-  assert.equal(readInputs({ ...quiz, AENIGMA_ANTHROPIC_API_KEY: "a", AENIGMA_OPENAI_API_KEY: "o", AENIGMA_PROVIDER: "openai" }).provider, "openai");
+  assert.equal(openai.fallback, true);
+  const both = { ...quiz, AENIGMA_ANTHROPIC_API_KEY: "a", AENIGMA_OPENAI_API_KEY: "o" };
+  assert.deepEqual(readInputs(both).providers, ["anthropic", "openai"]);
+  assert.deepEqual(readInputs({ ...both, AENIGMA_PROVIDER: "openai" }).providers, ["openai"]);
+  for (const strategy of ["alternate", "random", "least-used"]) {
+    const read = readInputs({ ...both, AENIGMA_PROVIDER: strategy });
+    assert.equal(read.providerStrategy, strategy);
+    assert.deepEqual(read.providers, ["anthropic", "openai"]);
+  }
+  assert.equal(readInputs({ ...both, AENIGMA_FALLBACK: "false" }).fallback, false);
   assert.throws(() => readInputs({ ...quiz, AENIGMA_ANTHROPIC_API_KEY: "a", AENIGMA_PROVIDER: "openai" }), /openai-api-key/);
+  assert.throws(() => readInputs({ ...quiz, AENIGMA_PROVIDER: "least-used" }), /anthropic-api-key or openai-api-key/);
   assert.throws(() => readInputs({ ...quiz, AENIGMA_PROVIDER: "gemini" }), /provider/);
-  assert.equal(readInputs({ ...base, AENIGMA_MODE: "score" }).provider, null);
+  assert.deepEqual(readInputs({ ...base, AENIGMA_MODE: "score" }).providers, []);
 });
 
 test("malformed values fail at the entry", () => {

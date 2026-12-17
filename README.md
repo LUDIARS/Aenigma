@@ -98,7 +98,8 @@ Claude Code がテストを走らせ、AI レビューを自分で行い、`prec
 | `github-token` | `github.token` | コメント・issue の読み書き |
 | `anthropic-api-key` | | Claude API キー。quiz 系と `review: true` では、これか `openai-api-key` が必須 |
 | `openai-api-key` | | OpenAI API キー。`anthropic-api-key` の代わりに使える |
-| `provider` | `auto` | `auto` / `anthropic` / `openai`。`auto` は登録されているキーを使い、両方あれば Anthropic |
+| `provider` | `auto` | `auto` / `anthropic` / `openai` / `alternate` / `random` / `least-used`。`auto` は登録されているキーを使い、両方あれば Anthropic。`alternate` は実行番号で交互、`random` は毎回ランダム、`least-used` はこの repo で今月使ったトークンが少ない方 (下記) |
+| `fallback` | `true` | 両方のキーがあるとき、選んだ方が応答できなければ (残高切れ・キー無効・障害) もう片方でやり直す。拒否や形式の崩れた応答ではやり直さない |
 | `model` | `claude-opus-5-5` | Claude を使うときのモデル |
 | `openai-model` | `gpt-6.2-sol` | OpenAI を使うときのモデル |
 | `review` | `false` | AI レビューの所見をスコアに入れる |
@@ -136,3 +137,14 @@ npm test
 ## ライセンス
 
 MIT
+
+## 2 つのプロバイダを使い分ける
+
+`anthropic-api-key` と `openai-api-key` の両方を渡すと、`provider` で使い分けられます。
+
+- `alternate`: 実行番号 (`GITHUB_RUN_NUMBER`) の偶奇で交互に使います。
+- `random`: 毎回ランダムに選びます。
+- `least-used`: この repo で今月 (UTC) 使ったトークンが少ない方を選びます。Aenigma はモデルを呼んだ後に書くコメントと issue に、月ごと・プロバイダごとのトークン数を隠しマーカーで残し、`least-used` は今月更新された bot の投稿からそれを合計します。外部の保存先は使いません。数えるのはその repo の中だけで、ほかの repo や API キーの残高は見ません。読めなかったときは `alternate` と同じに選びます。
+
+Anthropic も OpenAI も、API キーから残高を読む公開の手段がないため、残高そのものでは選べません。`fallback` が `true` (既定) なら、残高切れなどで片方が応答できないとき、その実行はもう片方でやり直します。
+

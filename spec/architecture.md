@@ -66,4 +66,6 @@ PR 記録からのマージクイズ候補選び) は core に入れない。anc
 
 - `@anthropic-ai/sdk` (Apache-2.0。推移依存は MIT / Apache-2.0 / Unlicense) — Claude API。action 層だけが使う。
 - OpenAI は SDK を入れず、`fetch` で Responses API を呼ぶ (`src/action/openai-client.mjs`)。`complete()` の形は Claude と同じで、どちらを使うかは `provider` と登録されているキーで決まる。
+- 両方のキーがあるときは `src/action/provider-choice.mjs` が呼ぶ順を決め (`alternate` / `random` / `least-used`)、`src/action/model-pool.mjs` が最初の方の `ProviderError` (残高切れ・キー無効・障害) でもう片方に切り替える。
+- `least-used` の使用量は `src/action/usage-ledger.mjs` が、bot の投稿に付けた `<!-- aenigma:usage {...} -->` (月 → プロバイダ → トークン数) から数える。sticky なスコアコメントは更新のたびに前の値へ足していく。
 - GitHub REST API — Node 標準の fetch で直接呼ぶ。

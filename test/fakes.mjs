@@ -15,6 +15,9 @@ export function fakeGitHub({ files = [], comments = [], issues = [], tree = [], 
       state.comments.push(comment);
       return comment;
     },
+    getIssueComment: async (id) => state.comments.find((entry) => entry.id === id),
+    listRepositoryComments: async () => state.comments,
+    listRepositoryIssues: async () => state.issues,
     updateIssueComment: async (id, body) => {
       const comment = state.comments.find((entry) => entry.id === id);
       comment.body = body;

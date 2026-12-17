@@ -5,7 +5,11 @@
 export const MODES = Object.freeze(["score", "merge-quiz", "daily-quiz", "grade"]);
 export const DEFAULT_MODEL = "claude-opus-5-5";
 export const DEFAULT_OPENAI_MODEL = "gpt-6.2-sol";
-const PROVIDERS = new Set(["auto", "anthropic", "openai"]);
+// How to pick the provider when a run could use either key:
+// auto = Anthropic first; alternate = by run number; random; least-used = the one
+// with fewer tokens this month in this repository (read from Aenigma's own posts).
+export const PROVIDER_STRATEGIES = Object.freeze(["auto", "anthropic", "openai", "alternate", "random", "least-used"]);
+const PROVIDERS = new Set(PROVIDER_STRATEGIES);
 const OUTCOMES = new Set(["success", "failure", "skipped", "cancelled"]);
 const EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
 const MIN_SECRET_CHARS = 16;
@@ -54,14 +58,19 @@ function required(value, name, why) {
   return value;
 }
 
-// Which model provider to call. `auto` takes whichever key is registered,
-// Anthropic first when both are, so a repository needs only one of the two.
-function resolveProvider(requested, { anthropicApiKey, openaiApiKey }) {
-  if (requested === "anthropic") return anthropicApiKey ? "anthropic" : null;
-  if (requested === "openai") return openaiApiKey ? "openai" : null;
-  if (anthropicApiKey) return "anthropic";
-  if (openaiApiKey) return "openai";
-  return null;
+// The providers whose key is registered, in the order `auto` tries them.
+// An explicit provider narrows the list to itself.
+function availableProviders(requested, { anthropicApiKey, openaiApiKey }) {
+  const registered = [];
+  if (anthropicApiKey) registered.push("anthropic");
+  if (openaiApiKey) registered.push("openai");
+  if (requested === "anthropic" || requested === "openai") return registered.filter((name) => name === requested);
+  return registered;
+}
+
+/** Whether this run calls a model at all. */
+export function needsModel({ mode, review }) {
+  return mode === "merge-quiz" || mode === "daily-quiz" || (mode === "score" && review);
 }
 
 export function readInputs(env = process.env) {
@@ -85,14 +94,15 @@ export function readInputs(env = process.env) {
     revealAnswers: bool(env, "REVEAL_ANSWERS", true),
     audience: text(env, "AUDIENCE") || "サービス",
     date: text(env, "DATE"),
+    fallback: bool(env, "FALLBACK", true),
   };
   const requested = text(env, "PROVIDER").toLowerCase() || "auto";
   if (!PROVIDERS.has(requested)) throw new InputError(`provider must be one of ${[...PROVIDERS].join(", ")}, got '${requested}'.`);
-  inputs.provider = resolveProvider(requested, inputs);
-  const needsModel = mode === "merge-quiz" || mode === "daily-quiz" || (mode === "score" && inputs.review);
-  if (needsModel && !inputs.provider) {
+  inputs.providerStrategy = requested;
+  inputs.providers = availableProviders(requested, inputs);
+  if (needsModel(inputs) && inputs.providers.length === 0) {
     const why = `for mode '${mode}'${mode === "score" ? " with review: true" : ""}`;
-    const keyName = requested === "auto" ? "anthropic-api-key or openai-api-key" : `${requested}-api-key`;
+    const keyName = requested !== "anthropic" && requested !== "openai" ? "anthropic-api-key or openai-api-key" : `${requested}-api-key`;
     throw new InputError(`${keyName} is required ${why}.`);
   }
   if (mode === "merge-quiz" || mode === "daily-quiz" || mode === "grade") {

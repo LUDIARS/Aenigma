@@ -18,6 +18,7 @@ export function readEventContext(env = process.env, read = readFileSync) {
     payload,
     apiUrl: String(env.GITHUB_API_URL || "https://api.github.com"),
     serverUrl: String(env.GITHUB_SERVER_URL || "https://github.com"),
+    runNumber: Number.parseInt(env.GITHUB_RUN_NUMBER ?? "", 10) || 0,
   };
 }
 
